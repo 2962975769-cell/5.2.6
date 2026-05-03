@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能废弃物分类与回收助手</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1 class="title">
+                <span class="icon">♻️</span>
+                智能废弃物分类与回收助手
+            </h1>
+            <p class="subtitle">拍照识别，智能分类，环保生活从这里开始</p>
+        </header>
+
+        <main class="main-content">
+            <section class="upload-section" id="uploadSection">
+                <div class="upload-container" id="uploadContainer">
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">📷</div>
+                        <h3 class="upload-title">上传废弃物照片</h3>
+                        <p class="upload-description">点击或拖拽图片到此处进行分类识别</p>
+                        <p class="upload-hint">支持 JPG、PNG、GIF 格式</p>
+                        <input type="file" id="fileInput" accept="image/*" class="file-input">
+                    </div>
+                    <button class="btn-primary" id="cameraBtn" style="display: none;">
+                        📱 使用相机拍照
+                    </button>
+                </div>
+
+                <div class="preview-container" id="previewContainer" style="display: none;">
+                    <div class="image-preview">
+                        <img id="previewImage" src="" alt="预览图片">
+                        <div class="preview-overlay">
+                            <button class="btn-secondary" id="retryBtn">🔄 重新选择</button>
+                            <button class="btn-primary" id="classifyBtn">🔍 开始识别</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="loading-section" id="loadingSection" style="display: none;">
+                <div class="loading-container">
+                    <div class="loading-spinner"></div>
+                    <p class="loading-text">正在分析图片，请稍候...</p>
+                    <div class="loading-progress">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="result-section" id="resultSection" style="display: none;">
+                <div class="result-container">
+                    <div class="result-header">
+                        <h2 class="result-title">识别结果</h2>
+                        <div class="confidence-badge" id="confidenceBadge">
+                            置信度: <span id="confidenceValue">95%</span>
+                        </div>
+                    </div>
+
+                    <div class="result-content">
+                        <div class="waste-category" id="wasteCategory">
+                            <div class="category-icon" id="categoryIcon">♻️</div>
+                            <div class="category-info">
+                                <h3 class="category-name" id="categoryName">可回收物</h3>
+                                <p class="waste-type" id="wasteType">塑料瓶</p>
+                            </div>
+                        </div>
+
+                        <div class="disposal-advice">
+                            <h4 class="advice-title">📋 处理建议</h4>
+                            <p class="advice-text" id="adviceText">塑料瓶→清洗后投入可回收箱</p>
+                        </div>
+
+                        <div class="top-predictions" id="topPredictions">
+                            <h4 class="predictions-title">🔎 其他可能的识别结果</h4>
+                            <div class="predictions-list" id="predictionsList"></div>
+                        </div>
+                    </div>
+
+                    <div class="correction-section">
+                        <h4 class="correction-title">识别结果有误？</h4>
+                        <p class="correction-description">请帮助我们改进模型，选择正确的分类</p>
+                        
+                        <div class="category-options" id="categoryOptions">
+                            <button class="category-option" data-category="recyclable">
+                                <span class="option-icon">♻️</span>
+                                <span class="option-text">可回收物</span>
+                            </button>
+                            <button class="category-option" data-category="hazardous">
+                                <span class="option-icon">⚠️</span>
+                                <span class="option-text">有害垃圾</span>
+                            </button>
+                            <button class="category-option" data-category="kitchen">
+                                <span class="option-icon">🍎</span>
+                                <span class="option-text">厨余垃圾</span>
+                            </button>
+                            <button class="category-option" data-category="other">
+                                <span class="option-icon">🗑️</span>
+                                <span class="option-text">其他垃圾</span>
+                            </button>
+                        </div>
+
+                        <div class="correction-submit" id="correctionSubmit" style="display: none;">
+                            <button class="btn-secondary" id="cancelCorrectionBtn">取消</button>
+                            <button class="btn-primary" id="submitCorrectionBtn">提交反馈</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="recommendations-section" id="recommendationsSection" style="display: none;">
+                    <div class="recommendations-header">
+                        <h2 class="recommendations-title">📍 附近的回收点推荐</h2>
+                        <button class="btn-secondary" id="getRecommendationsBtn">获取推荐</button>
+                    </div>
+                    
+                    <div class="recommendations-list" id="recommendationsList">
+                        <div class="no-recommendations" id="noRecommendations">
+                            <p>点击"获取推荐"按钮查看附近的回收点</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="action-buttons">
+                    <button class="btn-secondary" id="newUploadBtn">📷 上传新图片</button>
+                    <button class="btn-primary" id="viewHistoryBtn">📜 查看历史记录</button>
+                </div>
+            </section>
+
+            <section class="history-section" id="historySection" style="display: none;">
+                <div class="history-header">
+                    <h2 class="history-title">📜 分类历史</h2>
+                    <button class="btn-secondary" id="backFromHistoryBtn">← 返回</button>
+                </div>
+                
+                <div class="history-list" id="historyList">
+                    <div class="no-history" id="noHistory">
+                        <p>暂无分类历史记录</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <p class="footer-text">
+                智能废弃物分类与回收助手 | 
+                <span id="modelStatus">模型版本: v1.0</span>
+            </p>
+        </footer>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
