@@ -488,3 +488,284 @@ class Database:
         
         conn.close()
         return version_info
+    
+    def get_all_user_recycling_interactions(self, limit: int = 10000) -> List[Dict[str, Any]]:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            SELECT urh.id, urh.user_id, urh.recycling_point_id, urh.waste_type, 
+                   urh.weight, urh.points_earned, urh.created_at,
+                   rp.name as point_name, rp.rating, rp.total_reviews
+            FROM user_recycling_history urh
+            LEFT JOIN recycling_points rp ON urh.recycling_point_id = rp.id
+            ORDER BY urh.created_at DESC
+            LIMIT ?
+        ''', (limit,))
+        
+        results = cursor.fetchall()
+        
+        interactions = []
+        for row in results:
+            interactions.append({
+                'id': row['id'],
+                'user_id': row['user_id'],
+                'recycling_point_id': row['recycling_point_id'],
+                'waste_type': row['waste_type'],
+                'weight': row['weight'],
+                'points_earned': row['points_earned'],
+                'created_at': row['created_at'],
+                'point_name': row['point_name'],
+                'rating': row['rating'],
+                'total_reviews': row['total_reviews']
+            })
+        
+        conn.close()
+        return interactions
+    
+    def get_user_recycling_history(self, user_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            SELECT urh.id, urh.recycling_point_id, urh.waste_type, 
+                   urh.weight, urh.points_earned, urh.created_at,
+                   rp.name as point_name, rp.address, rp.rating
+            FROM user_recycling_history urh
+            LEFT JOIN recycling_points rp ON urh.recycling_point_id = rp.id
+            WHERE urh.user_id = ?
+            ORDER BY urh.created_at DESC
+            LIMIT ?
+        ''', (user_id, limit))
+        
+        results = cursor.fetchall()
+        
+        history = []
+        for row in results:
+            history.append({
+                'id': row['id'],
+                'recycling_point_id': row['recycling_point_id'],
+                'waste_type': row['waste_type'],
+                'weight': row['weight'],
+                'points_earned': row['points_earned'],
+                'created_at': row['created_at'],
+                'point_name': row['point_name'],
+                'address': row['address'],
+                'rating': row['rating']
+            })
+        
+        conn.close()
+        return history
+    
+    def get_user_interaction_count(self, user_id: str) -> int:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            SELECT COUNT(*) as count
+            FROM user_recycling_history
+            WHERE user_id = ?
+        ''', (user_id,))
+        
+        result = cursor.fetchone()
+        count = result['count'] if result else 0
+        
+        conn.close()
+        return count
+    
+    def get_all_users_with_interactions(self) -> List[str]:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            SELECT DISTINCT user_id
+            FROM user_recycling_history
+            ORDER BY user_id
+        ''')
+        
+        results = cursor.fetchall()
+        user_ids = [row['user_id'] for row in results]
+        
+        conn.close()
+        return user_ids
+    
+    def get_recycling_point_popularity(self) -> Dict[int, Dict[str, Any]]:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            SELECT 
+                rp.id,
+                rp.name,
+                rp.rating,
+                rp.total_reviews,
+                COUNT(urh.id) as interaction_count,
+                AVG(urh.weight) as avg_weight,
+                SUM(urh.points_earned) as total_points
+            FROM recycling_points rp
+            LEFT JOIN user_recycling_history urh ON rp.id = urh.recycling_point_id
+            GROUP BY rp.id
+            ORDER BY interaction_count DESC, rating DESC
+        ''')
+        
+        results = cursor.fetchall()
+        
+        popularity = {}
+        for row in results:
+            popularity[row['id']] = {
+                'id': row['id'],
+                'name': row['name'],
+                'rating': row['rating'] or 0,
+                'total_reviews': row['total_reviews'] or 0,
+                'interaction_count': row['interaction_count'] or 0,
+                'avg_weight': row['avg_weight'] or 0,
+                'total_points': row['total_points'] or 0
+            }
+        
+        conn.close()
+        return popularity
+    
+    def save_recommendation_feedback(self, user_id: str, recommendation_id: int,
+                                      waste_type: str, is_accepted: bool,
+                                      actual_point_id: int = None) -> bool:
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS recommendation_feedback (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    recommendation_id INTEGER,
+                    waste_type TEXT NOT NULL,
+                    is_accepted INTEGER NOT NULL,
+                    actual_point_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            cursor.execute('''
+                INSERT INTO recommendation_feedback
+                (user_id, recommendation_id, waste_type, is_accepted, actual_point_id)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (user_id, recommendation_id, waste_type, int(is_accepted), actual_point_id))
+            
+            conn.commit()
+            conn.close()
+            return True
+        except Exception as e:
+            print(f"Error saving recommendation feedback: {e}")
+            return False
+    
+    def get_recommendation_feedback_stats(self) -> Dict[str, Any]:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            SELECT 
+                COUNT(*) as total,
+                SUM(CASE WHEN is_accepted = 1 THEN 1 ELSE 0 END) as accepted,
+                SUM(CASE WHEN is_accepted = 0 THEN 1 ELSE 0 END) as rejected
+            FROM recommendation_feedback
+        ''')
+        
+        result = cursor.fetchone()
+        
+        stats = {
+            'total': result['total'] or 0,
+            'accepted': result['accepted'] or 0,
+            'rejected': result['rejected'] or 0,
+            'acceptance_rate': 0.0
+        }
+        
+        if stats['total'] > 0:
+            stats['acceptance_rate'] = stats['accepted'] / stats['total']
+        
+        conn.close()
+        return stats
+    
+    def save_recommendation_weights(self, weights: Dict[str, float], 
+                                      version: str = None) -> bool:
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS recommendation_weights (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    version TEXT,
+                    weights_json TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            cursor.execute('''
+                INSERT INTO recommendation_weights (version, weights_json)
+                VALUES (?, ?)
+            ''', (version, json.dumps(weights)))
+            
+            conn.commit()
+            conn.close()
+            return True
+        except Exception as e:
+            print(f"Error saving recommendation weights: {e}")
+            return False
+    
+    def get_latest_recommendation_weights(self) -> Optional[Dict[str, float]]:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute('''
+                SELECT weights_json, version, created_at
+                FROM recommendation_weights
+                ORDER BY created_at DESC
+                LIMIT 1
+            ''')
+            
+            result = cursor.fetchone()
+            
+            if result:
+                weights = json.loads(result['weights_json'])
+                conn.close()
+                return weights
+            else:
+                conn.close()
+                return None
+        except Exception as e:
+            print(f"Error getting recommendation weights: {e}")
+            conn.close()
+            return None
+    
+    def record_user_recycling(self, user_id: str, point_id: int, 
+                                waste_type: str, weight: float = 1.0,
+                                points_earned: int = 0) -> bool:
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                INSERT INTO user_recycling_history
+                (user_id, recycling_point_id, waste_type, weight, points_earned)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (user_id, point_id, waste_type, weight, points_earned))
+            
+            if points_earned > 0:
+                cursor.execute('''
+                    UPDATE users
+                    SET total_points = total_points + ?, last_active = CURRENT_TIMESTAMP
+                    WHERE user_id = ?
+                ''', (points_earned, user_id))
+                
+                if cursor.rowcount == 0:
+                    cursor.execute('''
+                        INSERT INTO users (user_id, total_points)
+                        VALUES (?, ?)
+                    ''', (user_id, points_earned))
+            
+            conn.commit()
+            conn.close()
+            return True
+        except Exception as e:
+            print(f"Error recording user recycling: {e}")
+            return False
